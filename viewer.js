@@ -133,9 +133,48 @@ $('view').addEventListener('pointerup',e=>{
     return;
   }
   const id=pick(solid.geometry,e);
-  if(id>=0)play(false);
+  if(id>=0){
+    play(false);
+    $('vertexIndex').value=id;
+    $('searchMessage').textContent='';
+  }
   probe.select(id,files,isDemo);
 });
+const search=$('vertexIndex');
+search.oninput=()=>{$('searchMessage').textContent=''};
+$('findVertex').onsubmit=e=>{
+  e.preventDefault();
+  if(!model)return;
+  const text=search.value.trim(),id=Number(text),count=model.p.length/3;
+  if(!/^\d+$/.test(text)||id>=count){
+    $('searchMessage').textContent='Введите целый индекс от 0 до '+(count-1)+'.';
+    search.select();
+    return;
+  }
+  if(model.i!==Math.floor(t)){
+    $('searchMessage').textContent='Дождитесь загрузки выбранного шага.';
+    return;
+  }
+  play(false);
+  const point=new T.Vector3().fromArray(model.p,3*id)
+    .lerp(new T.Vector3().fromArray(model.q,3*id),uniforms.phase.value);
+  resetPivot();
+  camera.position.sub(controls.target).add(point);
+  controls.target.copy(point);
+  // Show a smaller neighborhood on dense meshes, keeping any closer zoom.
+  camera.zoom=Math.max(camera.zoom,Math.min(100,Math.max(5,Math.sqrt(count)/12)));
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  if(uniforms.clipping.value&&uniforms.plane.value.dot(new T.Vector4(point.x,point.y,point.z,1))>0){
+    $('cut').checked=false;
+    section();
+    $('searchMessage').textContent='Сечение отключено, чтобы показать вершину.';
+  }else $('searchMessage').textContent='';
+  search.value=id;
+  search.blur();
+  probe.select(id,files,isDemo);
+  invalidate();
+};
 controls.addEventListener('change',invalidate);
 function resize(){
   const {clientWidth:w,clientHeight:h}=$('view');
@@ -212,6 +251,8 @@ function showFrame(data){
   solid.geometry=edges.geometry=geo;
   if(first)choose('mode',f.length>600000?0:1);
   $('verts').textContent=(p.length/3).toLocaleString('ru');
+  search.disabled=$('locate').disabled=false;
+  search.placeholder='0 – '+(p.length/3-1);
   $('faces').textContent=(f.length/3).toLocaleString('ru');
   $('status').textContent=warning;
   $('file').textContent=name(i);
@@ -281,6 +322,9 @@ function openFiles(list,demo=false,watch=false){
     $('status').textContent='Повторяются номера шагов';return;
   }
   disconnect();play(false);worker?.terminate();probe.clear();resetPivot();
+  search.disabled=$('locate').disabled=true;
+  search.placeholder='Нет сетки';
+  search.value=$('searchMessage').textContent='';
   sentLength=0;
   files=sorted;isDemo=demo;t=0;model=ahead=null;busy=false;
   $('demo').textContent=demo?'К образцу':'Демо';
@@ -326,6 +370,10 @@ $('play').onclick=()=>{
   play(!playing);update();
 };
 addEventListener('keydown',e=>{
+  if(e.target===search){
+    if(e.key==='Escape')search.blur();
+    return;
+  }
   if(e.target.tagName==='SELECT'||e.ctrlKey||e.altKey)return;
   const id={ArrowLeft:'prev',ArrowRight:'next',Space:'play',KeyF:'fit'}[e.code];
   if(id){e.preventDefault();$(id).click()}

@@ -117,6 +117,10 @@ export function inspector(workerUrl,invalidate){
     invalidate();
   }
   function select(id,files,demo){
+    if(id>=0&&id===index&&!failure){
+      $('inspect').parentElement.scrollTop=0;
+      return;
+    }
     clear();
     if(id<0)return;
     index=id;

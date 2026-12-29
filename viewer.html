@@ -30,6 +30,11 @@ main{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50%
 #inspect output{font-size:13px}
 #clearVertex{height:25px;padding:0 7px}
 #traceState{line-height:1.45}
+#search{gap:9px}
+#vertexIndex{min-width:0;width:100%;height:34px;padding:0 10px;background:#0e151e;color:inherit;border:1px solid #405065;border-radius:7px;cursor:text;font:14px Consolas,monospace}
+#vertexIndex:focus{outline:1px solid var(--accent)}
+#searchMessage{color:#ffcb88}
+#searchMessage:empty{display:none}
 .overlay{position:absolute;top:18px;left:20px;right:20px;pointer-events:none}
 .overlay button{pointer-events:auto}
 #file{font:600 15px Consolas,monospace}
@@ -79,6 +84,14 @@ footer button{font-size:16px;width:38px;padding:0}
 <div class="hint">Клик · вершина　 ЛКМ · свободный разворот　 Alt + клик · закрепить центр　 ПКМ · сдвиг</div>
 </main>
 <aside>
+<section id="search">
+<h2><label for="vertexIndex">Индекс вершины</label></h2>
+<form class="row" id="findVertex">
+<input id="vertexIndex" type="text" inputmode="numeric" autocomplete="off" placeholder="Нет сетки" disabled>
+<button id="locate" class="primary" type="submit" disabled>Приблизить</button>
+</form>
+<small id="searchMessage" role="status"></small>
+</section>
 <section id="inspect" hidden>
 <div class="row"><h2 id="vertex"></h2><button id="clearVertex" title="Снять выделение (Esc)">✕</button></div>
 <div class="row">X<output id="vx"></output></div>
