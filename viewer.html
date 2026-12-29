@@ -21,6 +21,15 @@ button:disabled,select:disabled{opacity:.42;cursor:default}
 main{position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 46%,#233447,#101721 75%)}
 #view{display:block;width:100%;height:100%;cursor:grab}
 #view:active{cursor:grabbing}
+#pivot{position:absolute;pointer-events:none;width:16px;height:16px;transform:translate(-50%,-50%);border-radius:50%;border:2px solid #51ffdb;box-shadow:0 0 0 1px #112532,inset 0 0 0 1px #112532}
+#pivot:after{content:"";position:absolute;inset:4px;background:#51ffdb;box-shadow:0 0 0 1px #112532;border-radius:50%}
+#unpin{color:var(--accent)}
+#trail{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#inspect{gap:9px;background:#1a2532}
+#inspect h2{color:#ffd36b;font-size:13px}
+#inspect output{font-size:13px}
+#clearVertex{height:25px;padding:0 7px}
+#traceState{line-height:1.45}
 .overlay{position:absolute;top:18px;left:20px;right:20px;pointer-events:none}
 .overlay button{pointer-events:auto}
 #file{font:600 15px Consolas,monospace}
@@ -62,12 +71,23 @@ footer button{font-size:16px;width:38px;padding:0}
 </header>
 <main>
 <canvas id="view"></canvas>
-<div class="overlay row"><span id="file">Нет данных</span><button id="fit" title="Вписать модель (F)">⛶　Вписать</button></div>
+<canvas id="trail"></canvas>
+<div id="pivot" hidden></div>
+<div class="overlay row"><span id="file">Нет данных</span><span class="spacer"></span><button id="unpin" hidden>Открепить центр</button><button id="fit" title="Вписать модель (F)">⛶　Вписать</button></div>
 <div id="status" role="alert"></div>
 <canvas id="axes" width="96" height="96"></canvas>
-<div class="hint">ЛКМ · вращение　 ПКМ · сдвиг　 Колесо · масштаб</div>
+<div class="hint">Клик · вершина　 ЛКМ · свободный разворот　 Alt + клик · закрепить центр　 ПКМ · сдвиг</div>
 </main>
 <aside>
+<section id="inspect" hidden>
+<div class="row"><h2 id="vertex"></h2><button id="clearVertex" title="Снять выделение (Esc)">✕</button></div>
+<div class="row">X<output id="vx"></output></div>
+<div class="row">Y<output id="vy"></output></div>
+<div class="row">Z<output id="vz"></output></div>
+<div class="row">Пройдено<output id="distance"></output></div>
+<div class="row">Весь путь<output id="total"></output></div>
+<small id="traceState"></small>
+</section>
 <section id="watch" hidden>
 <h2 id="dirname" style="overflow-wrap:anywhere"></h2>
 <small id="watchState" role="status"></small>

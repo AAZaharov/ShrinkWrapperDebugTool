@@ -82,8 +82,49 @@ async function atStep(i){
   return values;
 }
 
+// A dedicated inspector worker processes incoming batches in order.
+let traceQueue=Promise.resolve(), reference, step=0, facetText;
+async function trace({vertex,steps}){
+  for(const file of steps){
+    let mesh,xyz;
+    if(!demo){
+      const text=await file.text();
+      const m=/^\s*VRTX\s*\{([^{}]*)\}\s*FACETS\s*\{([^{}]*)\}\s*$/i.exec(text);
+      if(m&&reference&&m[2]===facetText){
+        // The triangle block is identical. Skip numeric conversion except
+        // for the selected triple and check that vertex counts still match.
+        const token=/\S+/g;
+        xyz=[];
+        let k=0;
+        while(k<3*vertex&&token.test(m[1]))k++;
+        if(k===3*vertex){
+          for(let c=0;c<3;c++)xyz.push(Number(token.exec(m[1])?.[0]));
+          k+=3;
+          while(token.test(m[1]))k++;
+        }
+        if(k!==reference.p.length||!xyz.every(Number.isFinite))xyz=null;
+      }
+      if(!xyz)mesh=parseMesh(text);
+      if(m&&!reference)facetText=m[2];
+    }else mesh=await load(step,file);
+    if(mesh){
+      reference??={p:{length:mesh.p.length},f:mesh.f};
+      if(!sameMesh(reference,mesh)||vertex*3>=mesh.p.length)
+        throw Error('Сетка изменилась в '+file.name+'. Траектория недоступна.');
+      xyz=mesh.p.slice(vertex*3,vertex*3+3);
+    }
+    postMessage({xyz});
+    step++;
+  }
+}
+
 onmessage=async({data})=>{
   if(data.init){length=data.length;demo=data.demo;return}
+  if(data.steps){
+    traceQueue=traceQueue.then(()=>trace(data));
+    traceQueue.catch(e=>postMessage({error:e.message}));
+    return;
+  }
   const {i,j,heat,aFile,bFile,revision}=data;
   const frame={i,j,heat,revision,aName:aFile.name,bName:bFile.name};
   try{

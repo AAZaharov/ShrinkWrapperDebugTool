@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {watchFolder,isStep,byStep} from './folder.js';
+import {makePicker,inspector} from './inspect.js';
 
 const $=id=>document.getElementById(id);
 const renderer=new T.WebGLRenderer({canvas:$('view'),alpha:true,antialias:true});
@@ -63,6 +64,78 @@ let axis=2, mode=1, span=2, isDemo=false, dirty=true;
 const workerUrl=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));
 const fmt=x=>Number(x.toPrecision(5)).toString();
 const invalidate=()=>{dirty=true};
+const probe=inspector(workerUrl,invalidate);
+const pick=makePicker(renderer,camera,uniforms);
+let press,dragging=false,pinned=null,pivot=null;
+const previous=new T.Vector2();
+function turn(dx,dy){
+  const distance=Math.hypot(dx,dy);
+  if(!distance)return;
+  const view=$('view');
+  const angle=Math.PI*distance/Math.min(view.clientWidth,view.clientHeight);
+  // The axis follows the screen, including after a full flip.
+  const axis=new T.Vector3(-dy,-dx,0).normalize().applyQuaternion(camera.quaternion);
+  const rotation=new T.Quaternion().setFromAxisAngle(axis,angle);
+  const center=pivot||controls.target.clone();
+  for(const point of [camera.position,controls.target]){
+    point.sub(center).applyQuaternion(rotation).add(center);
+  }
+  camera.quaternion.premultiply(rotation).normalize();
+  camera.up.set(0,1,0).applyQuaternion(camera.quaternion);
+  camera.updateMatrixWorld();
+  invalidate();
+}
+function resetPivot(){
+  pinned=pivot=null;
+  $('unpin').hidden=$('pivot').hidden=true;
+  invalidate();
+}
+$('unpin').onclick=resetPivot;
+function drawPivot(){
+  const point=pivot||pinned;
+  $('pivot').hidden=!point;
+  if(!point)return;
+  const ndc=point.clone().project(camera);
+  $('pivot').style.left=(1+ndc.x)*50+'%';
+  $('pivot').style.top=(1-ndc.y)*50+'%';
+}
+$('view').addEventListener('pointerdown',e=>{
+  press=e.button===0&&e.isPrimary?e:null;
+  previous.set(e.clientX,e.clientY);
+  dragging=false;
+});
+$('view').addEventListener('pointermove',e=>{
+  if(!press||press.pointerId!==e.pointerId||!model)return;
+  if(press.ctrlKey||press.shiftKey||press.metaKey||press.pointerType==='touch')return;
+  // OrbitControls continues to handle panning and zooming.
+  e.stopImmediatePropagation();
+  if(!dragging){
+    if(Math.hypot(e.clientX-press.clientX,e.clientY-press.clientY)<=4)return;
+    dragging=true;
+    pivot=pinned||pick(solid.geometry,press,true);
+  }
+  turn(e.clientX-previous.x,e.clientY-previous.y);
+  previous.set(e.clientX,e.clientY);
+},{capture:true});
+function endDrag(){
+  press=null;dragging=false;pivot=null;invalidate();
+}
+$('view').addEventListener('pointercancel',endDrag);
+$('view').addEventListener('pointerup',e=>{
+  const start=press;
+  const moved=dragging;
+  endDrag();
+  if(!start||moved||start.pointerId!==e.pointerId||!model||
+    Math.hypot(e.clientX-start.clientX,e.clientY-start.clientY)>4)return;
+  if(start.altKey){
+    pinned=pick(solid.geometry,e,true);
+    $('unpin').hidden=!pinned;
+    return;
+  }
+  const id=pick(solid.geometry,e);
+  if(id>=0)play(false);
+  probe.select(id,files,isDemo);
+});
 controls.addEventListener('change',invalidate);
 function resize(){
   const {clientWidth:w,clientHeight:h}=$('view');
@@ -76,9 +149,11 @@ function resize(){
 new ResizeObserver(resize).observe($('view'));
 function fit(){
   if(!model)return;
+  resetPivot();
   const {lo,hi,origin}=model;
   const size=hi.map((x,k)=>x-lo[k]);
   span=Math.hypot(...size)||1;
+  camera.up.set(0,0,1);
   controls.target.set(...lo.map((x,k)=>x+size[k]/2-origin[k]));
   camera.position.set(1.3,-2,.95).normalize().multiplyScalar(span*3).add(controls.target);
   camera.zoom=1;camera.near=.0001*span;camera.far=span*100;
@@ -205,7 +280,7 @@ function openFiles(list,demo=false,watch=false){
   if(!demo&&sorted.some((f,i)=>i&&parseInt(f.name)===parseInt(sorted[i-1].name))){
     $('status').textContent='Повторяются номера шагов';return;
   }
-  disconnect();play(false);worker?.terminate();
+  disconnect();play(false);worker?.terminate();probe.clear();resetPivot();
   sentLength=0;
   files=sorted;isDemo=demo;t=0;model=ahead=null;busy=false;
   $('demo').textContent=demo?'К образцу':'Демо';
@@ -266,6 +341,7 @@ addEventListener('dragover',e=>e.preventDefault());
 function addSteps(added){
   const current=files[Math.floor(t)];
   files=files.concat(added).sort(byStep);
+  probe.sync(files,isDemo);
   if($('follow').checked)t=files.length-1;
   else if(current)t=files.indexOf(current)+(t%1);
   timeline();
@@ -307,7 +383,7 @@ function tick(now){
       last=now;update();
     }
   }else last=now;
-  if(dirty){renderer.render(scene,camera);axes();dirty=false}
+  if(dirty){renderer.render(scene,camera);axes();probe.draw(model,camera,uniforms.phase.value);drawPivot();dirty=false}
   requestAnimationFrame(tick);
 }
 tick(performance.now());
